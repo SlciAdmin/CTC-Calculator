@@ -1875,7 +1875,7 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
                     pfBaseModeOverride, pfVoluntaryOverride, pfVolPctOverride,
                     pfSpecAmtOverride, pfEmpRateOverride, leavesPerYear, previousBasic,
                     bonusApplOverride, bonusBaseOverride, bonusPercentOverride, exGratiaAmt,
-                    lwfEmployerOverride, pliAmt) {
+                    lwfEmployerOverride, pliAmt, leaveApplOverride, gratuityApplOverride) {
 
   gross   = Math.round(gross);
   minWage = Math.round(minWage);
@@ -2050,7 +2050,10 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
   const leaveAuto      = Math.round((basic / 26) * (effectiveLeaves / 12));
   const leaveRaw       = (leaveOverride !== null && leaveOverride !== undefined && !isNaN(leaveOverride) && leaveOverride >= 0)
     ? Math.round(leaveOverride) : leaveAuto;
-  const leaveAppl      = (typeof leaveApplicable !== 'undefined') ? leaveApplicable : 'Y';
+  // Bulk passes a per-row Leave (Y/N); otherwise use the screen toggle.
+  const leaveAppl      = (leaveApplOverride === 'Y' || leaveApplOverride === 'N')
+    ? leaveApplOverride
+    : ((typeof leaveApplicable !== 'undefined') ? leaveApplicable : 'Y');
   const leaveComponent = leaveAppl === 'N' ? 0 : leaveRaw;
 
   // LWF Employer
@@ -2070,7 +2073,11 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
   })();
 
   // Gratuity
-  const gratuityComponent = (typeof gratuityApplicable !== 'undefined' && gratuityApplicable === 'Y')
+  // Bulk passes a per-row Gratuity (Y/N); otherwise use the screen toggle.
+  const gratuityAppl = (gratuityApplOverride === 'Y' || gratuityApplOverride === 'N')
+    ? gratuityApplOverride
+    : ((typeof gratuityApplicable !== 'undefined') ? gratuityApplicable : 'Y');
+  const gratuityComponent = gratuityAppl === 'Y'
     ? Math.round(basic * 0.0481)
     : 0;
 
@@ -2124,6 +2131,8 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
     totalExGratiaPLI: roundCurrency(exGratia + pli),
     totalExGratiaPLIAnnual: roundCurrency(exGratiaAnnual + pliAnnual),
     leavesPerYear  : effectiveLeaves,
+    leaveApplicable: leaveAppl,
+    gratuityApplicable: gratuityAppl,
     lwf, pt,
     finalCTC,
     finalCTCAnnual : finalCTC * 12,
@@ -3651,6 +3660,17 @@ function processBulkFile() {
 
     const leavesRaw = getBulkField(row, ['Leaves per Year','Leaves','Leave Count','Leaves Count','No of Leaves','leaves_per_year','Annual Leaves','Yearly Leaves']);
     let bulkLeaves = 15;
+
+    // ✅ Leave and Gratuity eligibility per row (default Y; N / No / False / 0 = not eligible)
+    function bulkYesNo(raw) {
+      if (raw === null || raw === undefined) return 'Y';
+      const v = raw.toString().trim().toLowerCase();
+      return ['n', 'no', 'false', '0', 'not applicable', 'not eligible'].includes(v) ? 'N' : 'Y';
+    }
+    const leaveApplRaw     = getBulkField(row, ['Leave (Y/N)', 'Leave Applicable', 'Leave Eligibility', 'Leave Eligible', 'Leave Encashment (Y/N)', 'Leave Encashment Applicable', 'leave_applicable']);
+    const bulkLeaveAppl    = bulkYesNo(leaveApplRaw);
+    const gratuityApplRaw  = getBulkField(row, ['Gratuity (Y/N)', 'Gratuity', 'Gratuity Applicable', 'Gratuity Eligibility', 'Gratuity Eligible', 'gratuity_applicable']);
+    const bulkGratuityAppl = bulkYesNo(gratuityApplRaw);
     if (leavesRaw) {
       const parsed = parseInt(leavesRaw);
       if (!isNaN(parsed) && parsed >= 0 && parsed <= 365) bulkLeaves = parsed;
@@ -3686,7 +3706,8 @@ function processBulkFile() {
         bulkPfBase, bulkHasVol, bulkVolPct, bulkSpecAmt, bulkEmpRate,
         bulkLeaves, previousBasic,
         bulkBonusAppl, bulkBonusBase, bulkBonusPercent, exGratiaAmt,
-        lwfEmployer, pliAmt
+        lwfEmployer, pliAmt,
+        bulkLeaveAppl, bulkGratuityAppl
       );
 
       const bonusBaseLabelMap = { minwage: 'Min Wage', basic: 'Basic', gross: 'Gross' };
@@ -3706,6 +3727,9 @@ function processBulkFile() {
         esiEmp: r.esiEmployer,
         healthInsurance: r.healthInsurance,
         leaveUsed: r.leaveComponent, leaveAuto: r.leaveAuto, leaveMode: r.leaveMode,
+        leaveApplicable: r.leaveApplicable,
+        gratuityApplicable: r.gratuityApplicable,
+        gratuity: r.gratuityComponent || 0,
         lwf: r.lwf, lwfEmployer: r.lwfEmployer, lwfStateName, lwfMode: lwfMode_row,
         pt: r.ptDeduction, ptStateName, ptMode: ptMode_row,
         finalCTC: r.finalCTC, finalAnnual: r.finalCTCAnnual,
@@ -3761,6 +3785,7 @@ function renderBulkResults(errors, total) {
   const totalBonus   = valid.reduce(function(s, r) { return s + (r.bonus          || 0); }, 0);
   const totalHI      = valid.reduce(function(s, r) { return s + (r.healthInsurance|| 0); }, 0);
   const totalLeave   = valid.reduce(function(s, r) { return s + (r.leaveUsed      || 0); }, 0);
+  const totalGratuity = valid.reduce(function(s, r) { return s + (r.gratuity      || 0); }, 0);
   const withPrevBasic = valid.filter(function(r) { return r.previousBasic !== null && r.previousBasic !== undefined && r.previousBasic > 0; }).length;
 
   const summaryEl = document.getElementById('bulkSummaryCards');
@@ -3779,6 +3804,7 @@ function renderBulkResults(errors, total) {
       <div class="bulk-sum-card"><div class="bsc-label">Total Bonus</div><div class="bsc-val">${bulkFmt(totalBonus)}</div></div>
       <div class="bulk-sum-card"><div class="bsc-label">Total Health Insurance</div><div class="bsc-val">${bulkFmt(totalHI)}</div></div>
       <div class="bulk-sum-card"><div class="bsc-label">Total Leave Prov.</div><div class="bsc-val">${bulkFmt(totalLeave)}</div></div>
+      <div class="bulk-sum-card"><div class="bsc-label">Total Gratuity</div><div class="bsc-val">${bulkFmt(totalGratuity)}</div></div>
       ${withPrevBasic > 0 ? `<div class="bulk-sum-card"><div class="bsc-label">Emp w/ Prev Basic</div><div class="bsc-val amber">${withPrevBasic}/${valid.length}</div></div>` : ''}
     `;
   }
@@ -3791,7 +3817,7 @@ function renderBulkResults(errors, total) {
       <th>PF</th><th>PF Mode</th><th>PF Wages</th><th>Emp Rate</th><th>Voluntary</th>
       <th>Gross</th><th>Basic</th><th>HRA</th><th>Defray(10%)</th><th>Conveyance</th>
       <th>EPF Employer</th><th>EDLI</th><th>Bonus Base</th><th>Bonus %</th><th>Bonus</th><th>ESI Employer</th><th>Ex-Gratia</th><th>PLI</th>
-      <th>Health Ins.</th><th>Leave Enc.</th><th>Leaves/Yr</th>
+      <th>Health Ins.</th><th>Leave (Y/N)</th><th>Leave Enc.</th><th>Leaves/Yr</th><th>Gratuity (Y/N)</th><th>Gratuity</th>
       <th>LWF State</th><th>LWF</th><th>PT State</th><th>PT</th>
       <th>Initial CTC</th><th>Final CTC/Mo</th><th>Annual CTC</th>
       <th>EPF Employee</th><th>ESI Employee</th><th>Cash in Hand</th><th>Status</th>
@@ -3801,7 +3827,7 @@ function renderBulkResults(errors, total) {
   const monthNames = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
   const tot = {};
-  const totFields = ['gross','basic','hra','deferAllowance','conv','epfEmp','edliEmployer','bonus','esiEmp','exGratia','pli','healthInsurance','leaveUsed','lwf','pt','initialCTC','finalCTC','finalAnnual','epfEe','esiEe','cash','pfWages'];
+  const totFields = ['gross','basic','hra','deferAllowance','conv','epfEmp','edliEmployer','bonus','esiEmp','exGratia','pli','healthInsurance','leaveUsed','gratuity','lwf','pt','initialCTC','finalCTC','finalAnnual','epfEe','esiEe','cash','pfWages'];
   totFields.forEach(function(k) { tot[k] = 0; });
 
   let bodyHtml = '';
@@ -3812,7 +3838,7 @@ function renderBulkResults(errors, total) {
       bodyHtml += '<tr class="error-row ' + alt + '">' +
         '<td style="color:var(--text-muted)">' + r.rowNum + '</td>' +
         '<td class="td-name">' + escapeHtml(r.name) + '</td>' +
-        '<td colspan="35" style="font-size:11px;color:var(--danger);padding:8px 12px;">' + escapeHtml(r.error) + '</td>' +
+        '<td colspan="39" style="font-size:11px;color:var(--danger);padding:8px 12px;">' + escapeHtml(r.error) + '</td>' +
         '<td class="td-err">⚠ Error</td>' +
         '</tr>';
       return;
@@ -3865,9 +3891,18 @@ function renderBulkResults(errors, total) {
       ? '<span style="color:var(--accent4);font-weight:600">' + bulkFmt(r.healthInsurance) + '</span>'
       : '<span style="color:var(--text-muted)">Rs.0</span>';
 
-    const leaveCell = r.leaveMode === 'manual'
-      ? bulkFmt(r.leaveUsed) + ' <span style="font-size:9px;color:var(--accent2)">M</span>'
-      : bulkFmt(r.leaveUsed);
+    const leaveApplCell = r.leaveApplicable === 'N'
+      ? '<span class="td-pf-n">N</span>' : '<span class="td-pf-y">Y</span>';
+    const leaveCell = r.leaveApplicable === 'N'
+      ? '<span style="color:var(--text-muted);font-size:10px">Disabled</span>'
+      : (r.leaveMode === 'manual'
+          ? bulkFmt(r.leaveUsed) + ' <span style="font-size:9px;color:var(--accent2)">M</span>'
+          : bulkFmt(r.leaveUsed));
+    const gratuityApplCell = r.gratuityApplicable === 'N'
+      ? '<span class="td-pf-n">N</span>' : '<span class="td-pf-y">Y</span>';
+    const gratuityCell = r.gratuityApplicable === 'N'
+      ? '<span style="color:var(--text-muted);font-size:10px">Disabled</span>'
+      : bulkFmt(r.gratuity);
 
     bodyHtml += '<tr class="' + alt + '">' +
       '<td style="color:var(--text-muted)">' + r.rowNum + '</td>' +
@@ -3896,8 +3931,11 @@ function renderBulkResults(errors, total) {
       '<td class="td-right">' + exGratiaCell + '</td>' +
       '<td class="td-right">' + pliCell + '</td>' +
       '<td class="td-right">' + hiCell + '</td>' +
+      '<td style="text-align:center">' + leaveApplCell + '</td>' +
       '<td class="td-right">' + leaveCell + '</td>' +
-      '<td class="td-right" style="font-size:10px;color:var(--text-dim)">' + (r.leavesPerYear || 15) + '</td>' +
+      '<td class="td-right" style="font-size:10px;color:var(--text-dim)">' + (r.leaveApplicable === 'N' ? '—' : (r.leavesPerYear || 15)) + '</td>' +
+      '<td style="text-align:center">' + gratuityApplCell + '</td>' +
+      '<td class="td-right">' + gratuityCell + '</td>' +
       '<td>' + lwfStateCell + '</td>' +
       '<td class="td-right">' + lwfCell + '</td>' +
       '<td>' + ptStateCell + '</td>' +
@@ -3929,8 +3967,11 @@ function renderBulkResults(errors, total) {
       '<td class="td-right">' + bulkFmt(tot.exGratia) + '</td>' +
       '<td class="td-right">' + bulkFmt(tot.pli) + '</td>' +
       '<td class="td-right">' + bulkFmt(tot.healthInsurance) + '</td>' +
+      '<td></td>' + // leave Y/N
       '<td class="td-right">' + bulkFmt(tot.leaveUsed) + '</td>' +
-      '<td></td>' +
+      '<td></td>' + // leaves/yr
+      '<td></td>' + // gratuity Y/N
+      '<td class="td-right">' + bulkFmt(tot.gratuity) + '</td>' +
       '<td></td><td class="td-right">' + bulkFmt(tot.lwf) + '</td>' +
       '<td></td><td class="td-right">' + bulkFmt(tot.pt) + '</td>' +
       '<td class="td-right">' + bulkFmt(tot.initialCTC) + '</td>' +
@@ -3982,10 +4023,12 @@ function bulkExportCSV() {
     'EPF – Employer (Rs.)', 'EDLI – Employer (Rs.)',
     'Bonus Applicable', 'Bonus Base', 'Bonus Percent (%)', 'Bonus Amount (Rs.)',
     'ESI – Employer (Rs.)',
-    'Health Insurance (Rs.)', 'Leave Encashment (Rs.)', 'Leave Mode', 'Leaves Per Year',
+    'Ex-Gratia Monthly (Rs.)', 'Ex-Gratia Annual (Rs.)', 'PLI Monthly (Rs.)', 'PLI Annual (Rs.)',
+    'Health Insurance (Rs.)',
+    'Leave Applicable', 'Leave Encashment (Rs.)', 'Leave Mode', 'Leaves Per Year',
+    'Gratuity Applicable', 'Gratuity (Rs.)',
     'LWF State', 'LWF Mode', 'LWF – Employee (Rs.)', 'LWF – Employer (Rs.)',
     'PT State', 'PT Mode', 'Professional Tax (Rs.)',
-    'Ex-Gratia Monthly (Rs.)', 'Ex-Gratia Annual (Rs.)', 'PLI Monthly (Rs.)', 'PLI Annual (Rs.)',
     'Initial CTC (Monthly)', 'Final CTC (Monthly)', 'Final CTC (Annual)',
     'EPF – Employee (Rs.)', 'ESI – Employee (Rs.)', 'Net Cash in Hand (Rs.)',
     'Status'
@@ -3993,7 +4036,7 @@ function bulkExportCSV() {
 
   const dataRows = bulkCalcResults.map(function(r) {
     if (r.error) {
-      const blanks = new Array(headers.length - 3).fill('');
+      const blanks = new Array(headers.length - 5).fill('');
       return [r.rowNum, r.name, r.empCode || '', r.branch || '', ...blanks, 'Error: ' + r.error];
     }
     const prevBasicVal = (r.previousBasic !== null && r.previousBasic !== undefined && r.previousBasic > 0) ? amt(r.previousBasic) : 'N/A';
@@ -4019,8 +4062,12 @@ function bulkExportCSV() {
       amt(r.exGratiaMonthly), amt(r.exGratiaAnnual),
       amt(r.pliMonthly), amt(r.pliAnnual),
       amt(r.healthInsurance || 0),
-      amt(r.leaveUsed), r.leaveMode === 'manual' ? 'Manual' : 'Auto (Formula)',
-      r.leavesPerYear || 15,
+      r.leaveApplicable === 'N' ? 'No' : 'Yes',
+      r.leaveApplicable === 'N' ? 0 : amt(r.leaveUsed),
+      r.leaveApplicable === 'N' ? 'N/A' : (r.leaveMode === 'manual' ? 'Manual' : 'Auto (Formula)'),
+      r.leaveApplicable === 'N' ? 'N/A' : (r.leavesPerYear || 15),
+      r.gratuityApplicable === 'N' ? 'No' : 'Yes',
+      r.gratuityApplicable === 'N' ? 0 : amt(r.gratuity),
       r.lwfStateName || 'N/A', r.lwfMode === 'auto' ? 'Auto (State-wise)' : 'Manual',
       r.lwf > 0 ? amt(r.lwf) : 0,
       r.lwfEmployer > 0 ? amt(r.lwfEmployer) : 0,
@@ -4051,7 +4098,8 @@ function bulkExportCSV() {
     valid.reduce(function(s,r){ return s+amt(r.pliMonthly); }, 0),
     valid.reduce(function(s,r){ return s+amt(r.pliAnnual); }, 0),
     valid.reduce(function(s,r){ return s+amt(r.healthInsurance||0); }, 0),
-    valid.reduce(function(s,r){ return s+amt(r.leaveUsed); }, 0), '', '',
+    '', valid.reduce(function(s,r){ return s+amt(r.leaveUsed); }, 0), '', '',
+    '', valid.reduce(function(s,r){ return s+amt(r.gratuity); }, 0),
     '', '', valid.reduce(function(s,r){ return s+amt(r.lwf); }, 0),
     valid.reduce(function(s,r){ return s+amt(r.lwfEmployer||0); }, 0),
     '', '', valid.reduce(function(s,r){ return s+amt(r.pt); }, 0),
@@ -4112,7 +4160,8 @@ function bulkExportTXT() {
     txt += tableRow('Initial CTC', bulkFmt(r.initialCTC));
     txt += tableRow('ESI – Employer', r.esiEmp > 0 ? bulkFmt(r.esiEmp) : 'N/A');
     txt += tableRow('Health Insurance (Monthly)', bulkFmt(r.healthInsurance || 0));
-    txt += tableRow('Leave Encashment (' + (r.leavesPerYear||15) + ' leaves)', bulkFmt(r.leaveUsed));
+    txt += tableRow(r.leaveApplicable === 'N' ? 'Leave Encashment' : 'Leave Encashment (' + (r.leavesPerYear||15) + ' leaves)', r.leaveApplicable === 'N' ? 'Disabled' : bulkFmt(r.leaveUsed));
+    txt += tableRow('Gratuity (4.81% of Basic)', r.gratuityApplicable === 'N' ? 'Disabled' : bulkFmt(r.gratuity));
     txt += tableRow('Ex-Gratia Monthly', bulkFmt(r.exGratiaMonthly));
     txt += tableRow('Ex-Gratia Annual', bulkFmt(r.exGratiaAnnual));
     txt += tableRow('PLI Monthly', bulkFmt(r.pliMonthly));
@@ -4141,7 +4190,7 @@ function bulkExportTXT() {
 function bulkCopyClipboard() {
   if (!bulkCalcResults.length) { showToast('⚠️ Calculate first'); return; }
   const valid   = bulkCalcResults.filter(function(r) { return !r.error; });
-  const headers = ['#','Employee Name','Emp Code','Branch','Gross','Basic','HRA','EPF Emp','Bonus Base','Bonus %','Bonus','ESI Emp','Ex-Gratia','PLI','Health Ins.','Leave Enc.','LWF','PT','Initial CTC','Final CTC/Mo','Annual CTC','EPF Employee','ESI Employee','Cash in Hand'];
+  const headers = ['#','Employee Name','Emp Code','Branch','Gross','Basic','HRA','EPF Emp','Bonus Base','Bonus %','Bonus','ESI Emp','Ex-Gratia Monthly','Ex-Gratia Annual','PLI Monthly','PLI Annual','Health Ins.','Leave (Y/N)','Leave Enc.','Gratuity (Y/N)','Gratuity','LWF','PT','Initial CTC','Final CTC/Mo','Annual CTC','EPF Employee','ESI Employee','Cash in Hand'];
   const rows    = valid.map(function(r, i) {
     return [
       i+1, r.name, r.empCode || '', r.branch || '',
@@ -4154,7 +4203,11 @@ function bulkCopyClipboard() {
       Math.round(r.exGratiaMonthly), Math.round(r.exGratiaAnnual),
       Math.round(r.pliMonthly), Math.round(r.pliAnnual),
       Math.round(r.healthInsurance || 0),
-      Math.round(r.leaveUsed), r.lwf > 0 ? Math.round(r.lwf) : 0,
+      r.leaveApplicable === 'N' ? 'N' : 'Y',
+      r.leaveApplicable === 'N' ? 0 : Math.round(r.leaveUsed),
+      r.gratuityApplicable === 'N' ? 'N' : 'Y',
+      r.gratuityApplicable === 'N' ? 0 : Math.round(r.gratuity),
+      r.lwf > 0 ? Math.round(r.lwf) : 0,
       r.pt > 0 ? Math.round(r.pt) : 0,
       Math.round(r.initialCTC), Math.round(r.finalCTC), Math.round(r.finalAnnual),
       r.pfApplicable === 'Y' ? Math.round(r.epfEe) : 'N/A',
@@ -4170,13 +4223,13 @@ function bulkCopyClipboard() {
 // ✅ Updated template with Bonus columns (base + percent)
 function bulkDownloadTemplate() {
   const csv = [
-    'Employee Name,Employee Code,Branch,Gross Salary,Min Wage,Previous Basic,PF (Y/N),PF Mode,Voluntary PF,Voluntary PF %,Specific PF Amount,Employer PF Rate,Bonus (Y/N),Bonus Base,Bonus Percent,PT State,LWF State,Salary Month,Gender,Health Insurance,Leave Encashment Amount,Leaves per Year,Ex-Gratia,PLI',
-    'Rahul Sharma,EMP001,Mumbai-HO,30000,16868,14000,Y,standard,N,,0,12.5,Y,minwage,8.33,KA,FKL,12,Male,500,,15,0,0',
-    'Priya Verma,EMP002,Delhi-Branch,45000,16868,20000,Y,full_basic,N,,0,12,Y,basic,10,MH,MH,12,Male,1000,500,18,1000,1500',
-    'Amit Patel,EMP003,Bangalore-Site,55000,16868,,N,standard,N,,0,12.5,Y,minwage,8.33,,OTHER,12,Male,750,,15,0,0',
-    'Neha Singh,EMP004,Chennai-Branch,60000,16868,30000,Y,standard,Y,5,0,12.5,N,,8.33,GJ,OTHER,6,Female,800,,20,500,0',
-    'Vikram Gupta,EMP005,Hyderabad-Unit,25000,16868,12000,Y,specific_amt,N,,15000,12,Y,gross,8.33,AP,AP,12,Male,500,,15,0,0',
-    'Sunita Kumar,EMP006,Pune-Branch,50000,14000,22000,Y,full_basic,Y,3,0,12.5,Y,basic,20,TS,OTHER,12,Female,600,500,12,750,1000',
+    'Employee Name,Employee Code,Branch,Gross Salary,Min Wage,Previous Basic,PF (Y/N),PF Mode,Voluntary PF,Voluntary PF %,Specific PF Amount,Employer PF Rate,Bonus (Y/N),Bonus Base,Bonus Percent,PT State,LWF State,Salary Month,Gender,Health Insurance,Leave (Y/N),Leave Encashment Amount,Leaves per Year,Gratuity (Y/N),Ex-Gratia,PLI',
+    'Rahul Sharma,EMP001,Mumbai-HO,30000,16868,14000,Y,standard,N,,0,12.5,Y,minwage,8.33,KA,FKL,12,Male,500,Y,,15,Y,0,0',
+    'Priya Verma,EMP002,Delhi-Branch,45000,16868,20000,Y,full_basic,N,,0,12,Y,basic,10,MH,MH,12,Male,1000,Y,500,18,Y,1000,1500',
+    'Amit Patel,EMP003,Bangalore-Site,55000,16868,,N,standard,N,,0,12.5,Y,minwage,8.33,,OTHER,12,Male,750,N,,15,Y,0,0',
+    'Neha Singh,EMP004,Chennai-Branch,60000,16868,30000,Y,standard,Y,5,0,12.5,N,,8.33,GJ,OTHER,6,Female,800,Y,,20,N,500,0',
+    'Vikram Gupta,EMP005,Hyderabad-Unit,25000,16868,12000,Y,specific_amt,N,,15000,12,Y,gross,8.33,AP,AP,12,Male,500,Y,,15,Y,0,0',
+    'Sunita Kumar,EMP006,Pune-Branch,50000,14000,22000,Y,full_basic,Y,3,0,12.5,Y,basic,20,TS,OTHER,12,Female,600,N,500,12,N,750,1000',
   ].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
