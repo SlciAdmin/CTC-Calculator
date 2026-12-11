@@ -3798,8 +3798,8 @@ function renderBulkResults(errors, total) {
       <div class="bulk-sum-card"><div class="bsc-label">Total Annual CTC</div><div class="bsc-val accent">${bulkFmt(totalAnnual)}</div></div>
       <div class="bulk-sum-card"><div class="bsc-label">Avg Monthly CTC</div><div class="bsc-val">${bulkFmt(avgCTC)}</div></div>
       <div class="bulk-sum-card"><div class="bsc-label">Avg Cash in Hand</div><div class="bsc-val green">${bulkFmt(avgCash)}</div></div>
-      <div class="bulk-sum-card"><div class="bsc-label">Min CTC</div><div class="bsc-val amber">${minCTC ? bulkFmt(minCTC) : '—'}</div></div>
-      <div class="bulk-sum-card"><div class="bsc-label">Max CTC</div><div class="bsc-val amber">${maxCTC ? bulkFmt(maxCTC) : '—'}</div></div>
+      <div class="bulk-sum-card"><div class="bsc-label">Min CTC</div><div class="bsc-val amber">${bulkFmt(minCTC)}</div></div>
+      <div class="bulk-sum-card"><div class="bsc-label">Max CTC</div><div class="bsc-val amber">${bulkFmt(maxCTC)}</div></div>
       <div class="bulk-sum-card"><div class="bsc-label">Total EPF (Employer)</div><div class="bsc-val">${bulkFmt(totalEpfEmp)}</div></div>
       <div class="bulk-sum-card"><div class="bsc-label">Total Bonus</div><div class="bsc-val">${bulkFmt(totalBonus)}</div></div>
       <div class="bulk-sum-card"><div class="bsc-label">Total Health Insurance</div><div class="bsc-val">${bulkFmt(totalHI)}</div></div>
@@ -3848,44 +3848,44 @@ function renderBulkResults(errors, total) {
 
     const pfModeBadge = r.pfApplicable === 'Y'
       ? '<span style="font-size:9px;padding:2px 5px;border-radius:4px;background:rgba(99,179,237,0.12);color:var(--accent)">' + (r.pfModeLabel || 'Standard').substring(0, 25) + '</span>'
-      : '<span style="color:var(--text-muted);font-size:10px">N/A</span>';
+      : '<span style="color:var(--text-muted);font-size:10px">0</span>';
 
     const volCell = r.pfHasVoluntary
       ? '<span style="color:var(--accent3);font-size:10px">+' + r.pfVolPct + '%</span>'
-      : '<span style="color:var(--text-muted);font-size:10px">—</span>';
+      : '<span style="color:var(--text-muted);font-size:10px">0%</span>';
 
-    const deferCell  = r.isHighGross ? bulkFmt(r.deferAllowance) : '<span style="color:var(--text-muted)">—</span>';
+    const deferCell  = r.isHighGross ? bulkFmt(r.deferAllowance) : '<span style="color:var(--text-muted)">Rs.0</span>';
     const edliCell   = r.edliEmployer > 0 ? bulkFmt(r.edliEmployer) : '<span style="color:var(--text-muted)">Rs.0</span>';
-    const esiEmpCell = r.esiEmp > 0 ? bulkFmt(r.esiEmp) : '<span style="color:var(--text-muted)">—</span>';
-    const esiEeCell  = r.esiEe  > 0 ? bulkFmt(r.esiEe)  : '<span style="color:var(--text-muted)">—</span>';
-    const epfEeCell  = r.pfApplicable === 'Y' ? '<span style="color:var(--danger)">' + bulkFmt(r.epfEe) + '</span>' : '<span style="color:var(--text-muted)">N/A</span>';
+    const esiEmpCell = r.esiEmp > 0 ? bulkFmt(r.esiEmp) : '<span style="color:var(--text-muted)">Rs.0</span>';
+    const esiEeCell  = r.esiEe  > 0 ? bulkFmt(r.esiEe)  : '<span style="color:var(--text-muted)">Rs.0</span>';
+    const epfEeCell  = r.pfApplicable === 'Y' ? '<span style="color:var(--danger)">' + bulkFmt(r.epfEe) + '</span>' : '<span style="color:var(--text-muted)">Rs.0</span>';
 
     // ✅ Bonus cells
     const bonusBaseCell = r.bonusApplicable === 'N'
-      ? '<span style="color:var(--text-muted);font-size:10px">Disabled</span>'
+      ? '<span style="color:var(--text-muted);font-size:10px">0</span>'
       : '<span style="font-size:10px;color:var(--accent4)">' + (r.bonusBaseLabel || 'Min Wage') + '</span>';
     const bonusPercentCell = r.bonusApplicable === 'N'
-      ? '<span style="color:var(--text-muted)">—</span>'
+      ? '<span style="color:var(--text-muted);font-size:10px">0%</span>'
       : '<span style="font-size:10px;color:var(--accent4)">' + (r.bonusPercent !== undefined ? r.bonusPercent : 8.33) + '%</span>';
-    const bonusCell = r.bonusApplicable === 'N'
-      ? '<span style="color:var(--text-muted)">—</span>'
-      : (r.bonus > 0 ? '<span style="color:var(--accent4)">' + bulkFmt(r.bonus) + '</span>' : '<span style="color:var(--text-muted)">—</span>');
+    const bonusCell = (r.bonusApplicable === 'N' || !(r.bonus > 0))
+      ? '<span style="color:var(--text-muted)">Rs.0</span>'
+      : '<span style="color:var(--accent4)">' + bulkFmt(r.bonus) + '</span>';
     const exGratiaCell = r.exGratiaMonthly > 0 ? '<span style="color:var(--accent2)">' + bulkFmt(r.exGratiaMonthly) + '</span>' : '<span style="color:var(--text-muted)">Rs.0</span>';
     const pliCell = r.pliMonthly > 0 ? '<span style="color:var(--accent4)">' + bulkFmt(r.pliMonthly) + '</span>' : '<span style="color:var(--text-muted)">Rs.0</span>';
 
     const lwfStateCell = r.lwfStateName !== 'N/A'
       ? '<span style="font-size:10px;color:' + (r.lwfMode === 'auto' ? 'var(--accent3)' : 'var(--accent2)') + '">' + r.lwfStateName + (r.lwfMode === 'auto' ? ' ●' : ' ○') + '</span>'
-      : '<span style="color:var(--text-muted)">—</span>';
+      : '<span style="color:var(--text-muted);font-size:10px">0</span>';
     const lwfCell = r.lwf > 0 ? '<span style="color:var(--danger)">' + bulkFmt(r.lwf) + '</span>' : '<span style="color:var(--text-muted)">Rs.0</span>';
 
     const ptStateCell = r.ptStateName !== 'N/A'
       ? '<span style="font-size:10px;color:' + (r.ptMode === 'auto' ? 'var(--accent3)' : 'var(--accent2)') + '">' + r.ptStateName + (r.ptMode === 'auto' ? ' ●' : ' ○') + '</span>'
-      : '<span style="color:var(--text-muted)">—</span>';
+      : '<span style="color:var(--text-muted);font-size:10px">0</span>';
     const ptCell = r.pt > 0 ? '<span style="color:var(--danger)">' + bulkFmt(r.pt) + '</span>' : '<span style="color:var(--text-muted)">Rs.0</span>';
 
     const prevBasicCell = (r.previousBasic !== null && r.previousBasic !== undefined && r.previousBasic > 0)
       ? '<span style="color:var(--accent2);font-weight:500">' + bulkFmt(r.previousBasic) + '</span>'
-      : '<span style="color:var(--text-muted)">—</span>';
+      : '<span style="color:var(--text-muted)">Rs.0</span>';
 
     const hiCell = r.healthInsurance > 0
       ? '<span style="color:var(--accent4);font-weight:600">' + bulkFmt(r.healthInsurance) + '</span>'
@@ -3894,14 +3894,14 @@ function renderBulkResults(errors, total) {
     const leaveApplCell = r.leaveApplicable === 'N'
       ? '<span class="td-pf-n">N</span>' : '<span class="td-pf-y">Y</span>';
     const leaveCell = r.leaveApplicable === 'N'
-      ? '<span style="color:var(--text-muted);font-size:10px">Disabled</span>'
+      ? '<span style="color:var(--text-muted)">Rs.0</span>'
       : (r.leaveMode === 'manual'
           ? bulkFmt(r.leaveUsed) + ' <span style="font-size:9px;color:var(--accent2)">M</span>'
           : bulkFmt(r.leaveUsed));
     const gratuityApplCell = r.gratuityApplicable === 'N'
       ? '<span class="td-pf-n">N</span>' : '<span class="td-pf-y">Y</span>';
     const gratuityCell = r.gratuityApplicable === 'N'
-      ? '<span style="color:var(--text-muted);font-size:10px">Disabled</span>'
+      ? '<span style="color:var(--text-muted)">Rs.0</span>'
       : bulkFmt(r.gratuity);
 
     bodyHtml += '<tr class="' + alt + '">' +
@@ -3915,14 +3915,14 @@ function renderBulkResults(errors, total) {
       '<td class="' + (r.pfApplicable === 'Y' ? 'td-pf-y' : 'td-pf-n') + '">' + r.pfApplicable + '</td>' +
       '<td style="min-width:130px">' + pfModeBadge + '</td>' +
       '<td class="td-right">' + bulkFmt(r.pfWages) + '</td>' +
-      '<td class="td-right">' + (r.pfApplicable === 'Y' ? r.pfEmployerRate + '%' : '—') + '</td>' +
+      '<td class="td-right">' + (r.pfApplicable === 'Y' ? r.pfEmployerRate + '%' : '<span style="color:var(--text-muted);font-size:10px">0%</span>') + '</td>' +
       '<td class="td-right">' + volCell + '</td>' +
       '<td class="td-right">' + bulkFmt(r.gross) + '</td>' +
       '<td class="td-right">' + bulkFmt(r.basic) + '</td>' +
       '<td class="td-right">' + bulkFmt(r.hra) + '</td>' +
       '<td class="td-right">' + deferCell + '</td>' +
       '<td class="td-right">' + bulkFmt(r.conv) + '</td>' +
-      '<td class="td-right">' + (r.pfApplicable === 'Y' ? bulkFmt(r.epfEmp) : '<span style="color:var(--text-muted)">N/A</span>') + '</td>' +
+      '<td class="td-right">' + (r.pfApplicable === 'Y' ? bulkFmt(r.epfEmp) : '<span style="color:var(--text-muted)">Rs.0</span>') + '</td>' +
       '<td class="td-right">' + edliCell + '</td>' +
       '<td class="td-right">' + bonusBaseCell + '</td>' +
       '<td class="td-right">' + bonusPercentCell + '</td>' +
@@ -3933,7 +3933,7 @@ function renderBulkResults(errors, total) {
       '<td class="td-right">' + hiCell + '</td>' +
       '<td style="text-align:center">' + leaveApplCell + '</td>' +
       '<td class="td-right">' + leaveCell + '</td>' +
-      '<td class="td-right" style="font-size:10px;color:var(--text-dim)">' + (r.leaveApplicable === 'N' ? '—' : (r.leavesPerYear || 15)) + '</td>' +
+      '<td class="td-right" style="font-size:10px;color:var(--text-dim)">' + (r.leaveApplicable === 'N' ? 0 : (r.leavesPerYear || 15)) + '</td>' +
       '<td style="text-align:center">' + gratuityApplCell + '</td>' +
       '<td class="td-right">' + gratuityCell + '</td>' +
       '<td>' + lwfStateCell + '</td>' +
@@ -4039,24 +4039,24 @@ function bulkExportCSV() {
       const blanks = new Array(headers.length - 5).fill('');
       return [r.rowNum, r.name, r.empCode || '', r.branch || '', ...blanks, 'Error: ' + r.error];
     }
-    const prevBasicVal = (r.previousBasic !== null && r.previousBasic !== undefined && r.previousBasic > 0) ? amt(r.previousBasic) : 'N/A';
+    const prevBasicVal = (r.previousBasic !== null && r.previousBasic !== undefined && r.previousBasic > 0) ? amt(r.previousBasic) : 0;
     return [
       r.rowNum, r.name, r.empCode || '', r.branch || '',
       monthNames[r.salaryMonth] || r.salaryMonth || '', r.gender || 'Male',
       prevBasicVal,
       r.pfApplicable === 'Y' ? 'Applicable' : 'Not Applicable',
-      r.pfApplicable === 'Y' ? (r.pfBaseUsed === 'standard' ? 'Standard' : r.pfBaseUsed === 'full_basic' ? 'Full Basic' : 'Specific Amount') : 'N/A',
-      r.pfApplicable === 'Y' ? amt(r.pfWages) : 'N/A',
-      r.pfApplicable === 'Y' ? r.pfEmployerRate + '%' : 'N/A',
+      r.pfApplicable === 'Y' ? (r.pfBaseUsed === 'standard' ? 'Standard' : r.pfBaseUsed === 'full_basic' ? 'Full Basic' : 'Specific Amount') : 0,
+      r.pfApplicable === 'Y' ? amt(r.pfWages) : 0,
+      r.pfApplicable === 'Y' ? r.pfEmployerRate + '%' : '0%',
       r.pfHasVoluntary ? r.pfVolPct + '%' : '0%',
       amt(r.gross), amt(r.basic), amt(r.hra),
-      r.isHighGross ? amt(r.deferAllowance) : 'N/A',
+      r.isHighGross ? amt(r.deferAllowance) : 0,
       amt(r.conv),
-      r.pfApplicable === 'Y' ? amt(r.epfEmp) : 'N/A',
+      r.pfApplicable === 'Y' ? amt(r.epfEmp) : 0,
       r.edliEmployer > 0 ? amt(r.edliEmployer) : 0,
       r.bonusApplicable === 'N' ? 'No' : 'Yes',
-      r.bonusApplicable === 'N' ? 'N/A' : (r.bonusBaseLabel || 'Min Wage'),
-      r.bonusApplicable === 'N' ? 'N/A' : (r.bonusPercent !== undefined ? r.bonusPercent : 8.33),
+      r.bonusApplicable === 'N' ? 0 : (r.bonusBaseLabel || 'Min Wage'),
+      r.bonusApplicable === 'N' ? 0 : (r.bonusPercent !== undefined ? r.bonusPercent : 8.33),
       r.bonusApplicable === 'N' ? 0 : amt(r.bonus),
       r.esiEmp > 0 ? amt(r.esiEmp) : 0,
       amt(r.exGratiaMonthly), amt(r.exGratiaAnnual),
@@ -4064,17 +4064,19 @@ function bulkExportCSV() {
       amt(r.healthInsurance || 0),
       r.leaveApplicable === 'N' ? 'No' : 'Yes',
       r.leaveApplicable === 'N' ? 0 : amt(r.leaveUsed),
-      r.leaveApplicable === 'N' ? 'N/A' : (r.leaveMode === 'manual' ? 'Manual' : 'Auto (Formula)'),
-      r.leaveApplicable === 'N' ? 'N/A' : (r.leavesPerYear || 15),
+      r.leaveApplicable === 'N' ? 0 : (r.leaveMode === 'manual' ? 'Manual' : 'Auto (Formula)'),
+      r.leaveApplicable === 'N' ? 0 : (r.leavesPerYear || 15),
       r.gratuityApplicable === 'N' ? 'No' : 'Yes',
       r.gratuityApplicable === 'N' ? 0 : amt(r.gratuity),
-      r.lwfStateName || 'N/A', r.lwfMode === 'auto' ? 'Auto (State-wise)' : 'Manual',
+      (!r.lwfStateName || r.lwfStateName === 'N/A') ? 0 : r.lwfStateName,
+      (!r.lwfStateName || r.lwfStateName === 'N/A') ? 0 : (r.lwfMode === 'auto' ? 'Auto (State-wise)' : 'Manual'),
       r.lwf > 0 ? amt(r.lwf) : 0,
       r.lwfEmployer > 0 ? amt(r.lwfEmployer) : 0,
-      r.ptStateName || 'N/A', r.ptMode === 'auto' ? 'Auto (State-wise)' : 'Manual',
+      (!r.ptStateName || r.ptStateName === 'N/A') ? 0 : r.ptStateName,
+      (!r.ptStateName || r.ptStateName === 'N/A') ? 0 : (r.ptMode === 'auto' ? 'Auto (State-wise)' : 'Manual'),
       r.pt > 0 ? amt(r.pt) : 0,
       amt(r.initialCTC), amt(r.finalCTC), amt(r.finalAnnual),
-      r.pfApplicable === 'Y' ? amt(r.epfEe) : 'N/A',
+      r.pfApplicable === 'Y' ? amt(r.epfEe) : 0,
       r.esiEe > 0 ? amt(r.esiEe) : 0,
       amt(r.cash), 'Calculated'
     ];
@@ -4082,7 +4084,7 @@ function bulkExportCSV() {
 
   const valid   = bulkCalcResults.filter(function(r) { return !r.error; });
   const totRow  = [
-    'TOTAL (' + valid.length + ')', '', '', '', '', '', 'N/A', '', '', '', '', '',
+    'TOTAL (' + valid.length + ')', '', '', '', '', '', '', '', '', '', '', '',
     valid.reduce(function(s,r){ return s+amt(r.gross); }, 0),
     valid.reduce(function(s,r){ return s+amt(r.basic); }, 0),
     valid.reduce(function(s,r){ return s+amt(r.hra); }, 0),
@@ -4155,23 +4157,25 @@ function bulkExportTXT() {
     txt += tableRow('HRA', bulkFmt(r.hra));
     txt += tableRow('Conveyance', bulkFmt(r.conv));
     txt += SEP + '\n';
-    txt += tableRow('EPF – Employer', r.pfApplicable === 'Y' ? bulkFmt(r.epfEmp) : 'N/A');
-    txt += tableRow('Bonus (' + (r.bonusPercent !== undefined ? r.bonusPercent : 8.33) + '% of ' + (r.bonusBaseLabel||'Min Wage') + ')', r.bonusApplicable === 'N' ? 'Disabled' : (r.bonus > 0 ? bulkFmt(r.bonus) : 'N/A'));
+    // Not-applicable / disabled amounts print as Rs.0
+    function txtState(name) { return (!name || name === 'N/A') ? '' : ' (' + name + ')'; }
+    txt += tableRow('EPF – Employer', r.pfApplicable === 'Y' ? bulkFmt(r.epfEmp) : 'Rs.0');
+    txt += tableRow(r.bonusApplicable === 'N' ? 'Bonus' : 'Bonus (' + (r.bonusPercent !== undefined ? r.bonusPercent : 8.33) + '% of ' + (r.bonusBaseLabel||'Min Wage') + ')', r.bonusApplicable === 'N' ? 'Rs.0' : bulkFmt(r.bonus));
     txt += tableRow('Initial CTC', bulkFmt(r.initialCTC));
-    txt += tableRow('ESI – Employer', r.esiEmp > 0 ? bulkFmt(r.esiEmp) : 'N/A');
+    txt += tableRow('ESI – Employer', bulkFmt(r.esiEmp));
     txt += tableRow('Health Insurance (Monthly)', bulkFmt(r.healthInsurance || 0));
-    txt += tableRow(r.leaveApplicable === 'N' ? 'Leave Encashment' : 'Leave Encashment (' + (r.leavesPerYear||15) + ' leaves)', r.leaveApplicable === 'N' ? 'Disabled' : bulkFmt(r.leaveUsed));
-    txt += tableRow('Gratuity (4.81% of Basic)', r.gratuityApplicable === 'N' ? 'Disabled' : bulkFmt(r.gratuity));
+    txt += tableRow(r.leaveApplicable === 'N' ? 'Leave Encashment' : 'Leave Encashment (' + (r.leavesPerYear||15) + ' leaves)', r.leaveApplicable === 'N' ? 'Rs.0' : bulkFmt(r.leaveUsed));
+    txt += tableRow('Gratuity (4.81% of Basic)', r.gratuityApplicable === 'N' ? 'Rs.0' : bulkFmt(r.gratuity));
     txt += tableRow('Ex-Gratia Monthly', bulkFmt(r.exGratiaMonthly));
     txt += tableRow('Ex-Gratia Annual', bulkFmt(r.exGratiaAnnual));
     txt += tableRow('PLI Monthly', bulkFmt(r.pliMonthly));
     txt += tableRow('PLI Annual', bulkFmt(r.pliAnnual));
-    txt += tableRow('LWF – Employer (' + (r.lwfStateName||'N/A') + ')', r.lwfEmployer > 0 ? bulkFmt(r.lwfEmployer) : 'N/A');
+    txt += tableRow('LWF – Employer' + txtState(r.lwfStateName), bulkFmt(r.lwfEmployer));
     txt += SEP + '\n';
-    txt += tableRow('EPF – Employee', r.pfApplicable === 'Y' ? bulkFmt(r.epfEe) : 'N/A');
-    txt += tableRow('ESI – Employee', r.esiEe > 0 ? bulkFmt(r.esiEe) : 'N/A');
-    txt += tableRow('Professional Tax – ' + (r.ptStateName||'N/A'), r.pt > 0 ? bulkFmt(r.pt) : 'N/A');
-    txt += tableRow('LWF – Employee (' + (r.lwfStateName||'N/A') + ')', r.lwf > 0 ? bulkFmt(r.lwf) : 'N/A');
+    txt += tableRow('EPF – Employee', r.pfApplicable === 'Y' ? bulkFmt(r.epfEe) : 'Rs.0');
+    txt += tableRow('ESI – Employee', bulkFmt(r.esiEe));
+    txt += tableRow('Professional Tax' + txtState(r.ptStateName), bulkFmt(r.pt));
+    txt += tableRow('LWF – Employee' + txtState(r.lwfStateName), bulkFmt(r.lwf));
     txt += SEP + '\n';
     txt += tableRow('Final CTC (Monthly)', bulkFmt(r.finalCTC));
     txt += tableRow('Final CTC (Annual)', bulkFmt(r.finalAnnual));
@@ -4195,9 +4199,9 @@ function bulkCopyClipboard() {
     return [
       i+1, r.name, r.empCode || '', r.branch || '',
       Math.round(r.gross), Math.round(r.basic), Math.round(r.hra),
-      r.pfApplicable === 'Y' ? Math.round(r.epfEmp) : 'N/A',
-      r.bonusApplicable === 'N' ? 'Disabled' : (r.bonusBaseLabel || 'Min Wage'),
-      r.bonusApplicable === 'N' ? 'N/A' : (r.bonusPercent !== undefined ? r.bonusPercent : 8.33),
+      r.pfApplicable === 'Y' ? Math.round(r.epfEmp) : 0,
+      r.bonusApplicable === 'N' ? 0 : (r.bonusBaseLabel || 'Min Wage'),
+      r.bonusApplicable === 'N' ? 0 : (r.bonusPercent !== undefined ? r.bonusPercent : 8.33),
       r.bonusApplicable === 'N' ? 0 : Math.round(r.bonus),
       r.esiEmp > 0 ? Math.round(r.esiEmp) : 0,
       Math.round(r.exGratiaMonthly), Math.round(r.exGratiaAnnual),
@@ -4210,7 +4214,7 @@ function bulkCopyClipboard() {
       r.lwf > 0 ? Math.round(r.lwf) : 0,
       r.pt > 0 ? Math.round(r.pt) : 0,
       Math.round(r.initialCTC), Math.round(r.finalCTC), Math.round(r.finalAnnual),
-      r.pfApplicable === 'Y' ? Math.round(r.epfEe) : 'N/A',
+      r.pfApplicable === 'Y' ? Math.round(r.epfEe) : 0,
       r.esiEe > 0 ? Math.round(r.esiEe) : 0, Math.round(r.cash)
     ].join('\t');
   });
