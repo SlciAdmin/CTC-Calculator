@@ -294,7 +294,7 @@ function updateLWFAuto() {
   const month     = parseInt(monthEl.value) || 12;
   const gross     = parseFloat(document.getElementById('grossSalary')?.value) || 0;
   if (!stateCode) {
-    if (resultEl) resultEl.textContent = 'Select state to calculate';
+    if (resultEl) resultEl.textContent = 'Select Work State above';
     if (hintEl)   hintEl.textContent   = 'Select state and month to auto-calculate LWF';
     liveCalc();
     return;
@@ -311,7 +311,7 @@ function updateLWFAuto() {
         : 'Rs.' + lwfVal;
       resultEl.style.color = 'var(--accent3)';
     } else {
-      resultEl.textContent = 'Rs.0 (Not applicable this month)';
+      resultEl.textContent = stateCode === 'OTHER' ? 'Rs.0 (No LWF in this state)' : 'Rs.0 (Not applicable this month)';
       resultEl.style.color = 'var(--text-muted)';
     }
   }
@@ -338,7 +338,7 @@ function getLWFLabel() {
   if (!stateEl || !stateEl.value) return 'LWF (Auto)';
   const state = LWF_STATES[stateEl.value];
   if (!state) return 'LWF (Auto)';
-  return 'LWF - ' + state.name;
+  return 'LWF - ' + (getWorkStateName() || state.name);
 }
 
 // ============== PROFESSIONAL TAX CONFIG ==============
@@ -475,6 +475,129 @@ const PT_STATE_ALIASES = {
   'OTHER': ['OTHER','NONE','NA','NIL','NO PT','','NOPT'],
 };
 
+// ============== WORK STATE (one state for both PT and LWF) ==============
+// Each state maps to its PT code and LWF code. 'OTHER' means that state has no
+// PT (or no LWF) in the tables above, so that component comes out as Rs.0.
+const WORK_STATES = {
+  AP:    { name: 'Andhra Pradesh',    pt: 'AP',    lwf: 'AP'    },
+  AS:    { name: 'Assam',             pt: 'AS',    lwf: 'OTHER' },
+  BR:    { name: 'Bihar',             pt: 'BR',    lwf: 'OTHER' },
+  CH:    { name: 'Chandigarh',        pt: 'OTHER', lwf: 'CH'    },
+  CG:    { name: 'Chhattisgarh',      pt: 'OTHER', lwf: 'CG'    },
+  DL:    { name: 'Delhi',             pt: 'OTHER', lwf: 'DL'    },
+  GA:    { name: 'Goa',               pt: 'GA',    lwf: 'Goa'   },
+  GJ:    { name: 'Gujarat',           pt: 'GJ',    lwf: 'GJ'    },
+  HR:    { name: 'Haryana',           pt: 'OTHER', lwf: 'HR'    },
+  JH:    { name: 'Jharkhand',         pt: 'JH',    lwf: 'OTHER' },
+  KA:    { name: 'Karnataka',         pt: 'KA',    lwf: 'FKL'   },
+  KL:    { name: 'Kerala',            pt: 'KL',    lwf: 'SKL'   },
+  MP:    { name: 'Madhya Pradesh',    pt: 'MP',    lwf: 'MP'    },
+  MH:    { name: 'Maharashtra',       pt: 'MH',    lwf: 'MH'    },
+  MH1:   { name: 'Maharashtra Metro', pt: 'MH1',   lwf: 'MH'    },
+  MN:    { name: 'Manipur',           pt: 'MN',    lwf: 'OTHER' },
+  ML:    { name: 'Meghalaya',         pt: 'ML',    lwf: 'OTHER' },
+  OD:    { name: 'Odisha',            pt: 'OD',    lwf: 'OD'    },
+  PB:    { name: 'Punjab',            pt: 'PB',    lwf: 'PB'    },
+  SK:    { name: 'Sikkim',            pt: 'SK',    lwf: 'OTHER' },
+  TN:    { name: 'Tamil Nadu',        pt: 'TN',    lwf: 'TN'    },
+  TS:    { name: 'Telangana',         pt: 'TS',    lwf: 'TS'    },
+  TR:    { name: 'Tripura',           pt: 'TR',    lwf: 'OTHER' },
+  WB:    { name: 'West Bengal',       pt: 'WB',    lwf: 'WB'    },
+  OTHER: { name: 'Other (No PT / LWF)', pt: 'OTHER', lwf: 'OTHER' },
+};
+
+// Accepts a work-state key, a state name, or any PT / LWF state code or alias
+// (e.g. 'KA', 'Karnataka', 'FKL', 'Delhi', 'TG'). Returns the WORK_STATES key or null.
+function resolveWorkState(input) {
+  if (input === null || input === undefined) return null;
+  const raw = String(input).trim().toUpperCase();
+  if (!raw) return null;
+  const squash = function(v) { return String(v).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  const s = squash(raw);
+  const keys = Object.keys(WORK_STATES);
+  // 1) Work-state key or full name
+  for (const k of keys) {
+    if (squash(k) === s || squash(WORK_STATES[k].name) === s) return k;
+  }
+  if (['OTHER', 'NONE', 'NA', 'NIL', 'NOPT', 'NOLWF'].includes(s)) return 'OTHER';
+  // 2) PT / LWF codes and aliases
+  for (const k of keys) {
+    if (k === 'OTHER') continue;
+    const st = WORK_STATES[k];
+    const aliases = [st.pt, st.lwf]
+      .concat(st.pt  !== 'OTHER' ? (PT_STATE_ALIASES[st.pt]   || []) : [])
+      .concat(st.lwf !== 'OTHER' ? (LWF_STATE_ALIASES[st.lwf] || []) : [])
+      .filter(function(a) { return a && a !== 'OTHER'; });
+    // A shared LWF code (MH) must not pull Maharashtra Metro away from Maharashtra
+    if (k === 'MH1' && s === 'MH') continue;
+    if (aliases.some(function(a) { return squash(a) === s; })) return k;
+  }
+  return null;
+}
+
+// Minimum HRA (as a share of Basic) required by a state's rules.
+// Maharashtra (incl. Metro): HRA must be at least 5% of Basic.
+const STATE_MIN_HRA_PCT = { MH: 0.05, MH1: 0.05 };
+
+function getStateMinHraPct(workStateKey) {
+  return STATE_MIN_HRA_PCT[workStateKey] || 0;
+}
+
+function populateWorkStateSelect() {
+  const sel = document.getElementById('workState');
+  if (!sel || sel.options.length > 1) return;
+  Object.keys(WORK_STATES).forEach(function(k) {
+    const opt = document.createElement('option');
+    opt.value = k;
+    opt.textContent = k === 'OTHER' ? WORK_STATES[k].name : WORK_STATES[k].name + ' (' + k + ')';
+    sel.appendChild(opt);
+  });
+}
+
+function getWorkStateName() {
+  const k = document.getElementById('workState')?.value;
+  return (k && WORK_STATES[k]) ? WORK_STATES[k].name : null;
+}
+
+function updateWorkStateHint() {
+  const hint = document.getElementById('workStateHint');
+  if (!hint) return;
+  const k = document.getElementById('workState')?.value;
+  if (!k || !WORK_STATES[k]) {
+    hint.textContent = 'Select the state once - it is used for both Professional Tax and LWF.';
+    return;
+  }
+  const st = WORK_STATES[k];
+  const parts = [
+    st.pt  === 'OTHER' ? 'No PT in this state (Rs.0)'  : 'PT: state slab',
+    st.lwf === 'OTHER' ? 'No LWF in this state (Rs.0)' : 'LWF: state rule',
+  ];
+  if (getStateMinHraPct(k) > 0) parts.push('HRA: min ' + Math.round(getStateMinHraPct(k) * 100) + '% of Basic');
+  hint.textContent = st.name + ' - ' + parts.join(' | ');
+}
+
+// One state choice drives both PT and LWF
+function setWorkState(key) {
+  const st = WORK_STATES[key];
+  const ptStateEl  = document.getElementById('ptState');
+  const lwfStateEl = document.getElementById('lwfState');
+  if (ptStateEl)  ptStateEl.value  = st ? st.pt  : '';
+  if (lwfStateEl) lwfStateEl.value = st ? st.lwf : '';
+  updateWorkStateHint();
+  updatePTAuto();
+  updateLWFAuto();
+}
+
+// One salary month drives both PT and LWF
+function setWorkMonth(month) {
+  const ptMonthEl  = document.getElementById('ptMonth');
+  const lwfMonthEl = document.getElementById('lwfMonth');
+  if (ptMonthEl)  ptMonthEl.value  = month;
+  if (lwfMonthEl) lwfMonthEl.value = month;
+  updatePTAuto();
+  updateLWFAuto();
+}
+
 function resolvePTStateCode(input) {
   if (!input) return null;
   const s = String(input).trim().toUpperCase();
@@ -565,7 +688,7 @@ function updatePTAuto() {
   const gender    = genderEl?.value || 'Male';
   if (genderGroup) genderGroup.style.display = ['MH', 'MH1'].includes(stateCode) ? 'flex' : 'none';
   if (!stateCode) {
-    if (resultEl) resultEl.textContent = 'Select state to calculate';
+    if (resultEl) resultEl.textContent = 'Select Work State above';
     if (hintEl)   hintEl.textContent   = 'Select state, month & gender to auto-calculate Professional Tax';
     liveCalc();
     return;
@@ -573,7 +696,7 @@ function updatePTAuto() {
   const ptVal = computePTAuto(stateCode, salary, month, gender);
   const hint  = getPTHint(stateCode, salary, month, gender);
   if (resultEl) {
-    resultEl.textContent = ptVal > 0 ? 'Rs.' + ptVal : 'Rs.0 (Not applicable)';
+    resultEl.textContent = ptVal > 0 ? 'Rs.' + ptVal : (stateCode === 'OTHER' ? 'Rs.0 (No PT in this state)' : 'Rs.0 (Not applicable)');
     resultEl.style.color = ptVal > 0 ? 'var(--accent3)' : 'var(--text-muted)';
   }
   if (hintEl) hintEl.textContent = hint;
@@ -596,7 +719,7 @@ function getPTLabel() {
   if (!stateEl || !stateEl.value) return 'PT (Auto)';
   const state = PT_STATES[stateEl.value];
   if (!state) return 'PT (Auto)';
-  return 'PT - ' + state.name;
+  return 'PT - ' + (getWorkStateName() || state.name);
 }
 
 // ============== BONUS FUNCTIONS ==============
@@ -893,6 +1016,7 @@ onReady(function() {
   setupAuthListener();
   setupEventListeners();
   initializeCalculator();
+  populateWorkStateSelect();
   initBulkTab();
   injectPFModeUI();
   injectBonusModeUI();      // ✅ Bonus UI injection
@@ -1847,6 +1971,10 @@ function initializeCalculator() {
   const ptMonthEl    = document.getElementById('ptMonth');
   if (monthEl)   monthEl.value   = currentMonth;
   if (ptMonthEl) ptMonthEl.value = currentMonth;
+  populateWorkStateSelect();
+  const workMonthEl = document.getElementById('workMonth');
+  if (workMonthEl) workMonthEl.value = currentMonth;
+  updateWorkStateHint();
 
   // ✅ Init bonus
   bonusApplicable = 'Y';
@@ -1875,9 +2003,18 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
                     pfBaseModeOverride, pfVoluntaryOverride, pfVolPctOverride,
                     pfSpecAmtOverride, pfEmpRateOverride, leavesPerYear, previousBasic,
                     bonusApplOverride, bonusBaseOverride, bonusPercentOverride, exGratiaAmt,
-                    lwfEmployerOverride, pliAmt, leaveApplOverride, gratuityApplOverride) {
+                    lwfEmployerOverride, pliAmt, leaveApplOverride, gratuityApplOverride,
+                    hraMinPctOverride) {
 
   gross   = Math.round(gross);
+
+  // State minimum HRA (share of Basic). Bulk passes it per row; the single
+  // calculator takes it from the selected Work State.
+  const hraMinPct = (typeof hraMinPctOverride === 'number' && hraMinPctOverride >= 0)
+    ? hraMinPctOverride
+    : getStateMinHraPct(document.getElementById('workState')?.value);
+  // Smallest Gross that still holds Basic plus the state's minimum HRA
+  const grossFloorFor = function(b) { return b + Math.round(b * hraMinPct); };
   minWage = Math.round(minWage);
 
   previousBasic = (previousBasic !== undefined && previousBasic !== null && !isNaN(previousBasic))
@@ -1945,8 +2082,8 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
     const esiEmployer = basic <= 21000 ? Math.round(basic * 0.0325) : 0;
 
     // Initial CTC = Gross + EPF Emp + EDLI + Bonus + ESI Emp
-    // (Gross can never be less than Basic — see the floor applied after the loop)
-    const initialCTC = Math.max(gross, basic) + epfEmployer + edliEmployer + bonus + esiEmployer;
+    // (Gross can never be less than Basic + state minimum HRA — see the floor after the loop)
+    const initialCTC = Math.max(gross, grossFloorFor(basic)) + epfEmployer + edliEmployer + bonus + esiEmployer;
 
     // New Basic = MAX(50% of Initial CTC, Minimum Wage, Previous Basic)
     // (no Gross cap — Basic is purely the highest of these three)
@@ -1983,8 +2120,11 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
 
   // Gross cannot be less than the total of its heads (Basic + HRA + Conveyance
   // + Defray). If Min Wage / Previous Basic pushes Basic above Gross, raise
-  // Gross to Basic so the heads still add up to Gross.
-  if (basic > gross) gross = basic;
+  // Gross to Basic so the heads still add up to Gross. In states with a minimum
+  // HRA (Maharashtra: 5% of Basic), Gross must also hold that minimum HRA.
+  const grossBeforeFloor = gross;
+  if (grossFloorFor(basic) > gross) gross = grossFloorFor(basic);
+  const grossRaisedForHra = hraMinPct > 0 && gross > grossBeforeFloor && gross > basic;
 
   let pfFinal = pf;
   if (basic <= PF_CONFIG.EPFO_OLD_CEILING && pfFinal !== 'Y') pfFinal = 'Y';
@@ -2027,6 +2167,9 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
   // HRA = 50% of Basic
   let hra = Math.round(basic * 0.5);
   if (basic + hra > gross) hra = Math.max(gross - basic, 0);
+  // Never below the state's minimum HRA (Gross was raised above to make room)
+  const minHra = Math.round(basic * hraMinPct);
+  if (hra < minHra) hra = minHra;
 
   // Conveyance / Defray
   let deferAllowance = 0;
@@ -2109,6 +2252,9 @@ function computeCTC(gross, minWage, pf, pt, lwf, healthInsuranceAmt, leaveOverri
 
   return normalizeCalculationResult({
     gross, basic, hra, conv,
+    hraMinPct,
+    minHra,
+    grossRaisedForHra,
     convLabel      : 'Conveyance',
     deferAllowance,
     isHighGross    : gross > 100000,
@@ -2528,7 +2674,7 @@ function calculate(silent) {
     if (lwfMode === 'manual') return 'Manual';
     const stateEl = document.getElementById('lwfState');
     if (!stateEl || !stateEl.value) return 'Not Selected';
-    return LWF_STATES[stateEl.value]?.name || stateEl.value;
+    return getWorkStateName() || LWF_STATES[stateEl.value]?.name || stateEl.value;
   })();
 
   r.ptMode      = ptMode;
@@ -2537,7 +2683,7 @@ function calculate(silent) {
     if (ptMode === 'manual') return 'Manual';
     const stateEl = document.getElementById('ptState');
     if (!stateEl || !stateEl.value) return 'Not Selected';
-    return PT_STATES[stateEl.value]?.name || stateEl.value;
+    return getWorkStateName() || PT_STATES[stateEl.value]?.name || stateEl.value;
   })();
 
   calcResult = normalizeCalculationResult(r);
@@ -2594,9 +2740,13 @@ function renderBreakdown(r) {
   safeToggle('breakdownEmpty', true);
   safeToggle('breakdownContent', false);
 
+  // Maharashtra: HRA held at the 5% minimum when 50% did not fit in Gross
+  const hraLabel = (r.hraMinPct > 0 && r.minHra > 0 && r.hra <= r.minHra)
+    ? 'HRA (min ' + Math.round(r.hraMinPct * 100) + '% of Basic - state rule' + (r.grossRaisedForHra ? '; Gross raised to fit' : '') + ')'
+    : 'HRA (50% of Basic)';
   const salRows = r.isHighGross
-    ? [['Basic', r.basic], ['HRA (50% of Basic)', r.hra], ['Defray Expenses (10%)', r.deferAllowance], [r.convLabel + ' (Residual)', r.conv]]
-    : [['Basic', r.basic], ['HRA (50% of Basic)', r.hra], [r.convLabel, r.conv]];
+    ? [['Basic', r.basic], [hraLabel, r.hra], ['Defray Expenses (10%)', r.deferAllowance], [r.convLabel + ' (Residual)', r.conv]]
+    : [['Basic', r.basic], [hraLabel, r.hra], [r.convLabel, r.conv]];
 
   let salHtml = '';
   salRows.forEach(function(item) {
@@ -2833,17 +2983,20 @@ function resetAll() {
 
   lwfMode = 'auto'; setLWFMode('auto');
   const lwfStateEl  = document.getElementById('lwfState');  if (lwfStateEl)  lwfStateEl.value  = '';
-  const lwfResultEl = document.getElementById('lwfAutoValue'); if (lwfResultEl) lwfResultEl.textContent = 'Select state to calculate';
+  const lwfResultEl = document.getElementById('lwfAutoValue'); if (lwfResultEl) lwfResultEl.textContent = 'Select Work State above';
   const lwfHintEl   = document.getElementById('lwfAutoHint');  if (lwfHintEl)   lwfHintEl.textContent   = 'Select state and month to auto-calculate LWF';
   const lwfAmountEl = document.getElementById('lwfAmount');    if (lwfAmountEl) lwfAmountEl.value = '0';
   const monthEl     = document.getElementById('lwfMonth');     if (monthEl)     monthEl.value = new Date().getMonth() + 1;
 
   ptMode = 'auto'; setPTMode('auto');
   const ptStateEl  = document.getElementById('ptState');    if (ptStateEl)  ptStateEl.value  = '';
-  const ptResultEl = document.getElementById('ptAutoValue'); if (ptResultEl) ptResultEl.textContent = 'Select state to calculate';
+  const ptResultEl = document.getElementById('ptAutoValue'); if (ptResultEl) ptResultEl.textContent = 'Select Work State above';
   const ptHintEl   = document.getElementById('ptAutoHint');  if (ptHintEl)   ptHintEl.textContent   = 'Select state, month & gender to auto-calculate Professional Tax';
   const ptAmountEl = document.getElementById('ptAmount');    if (ptAmountEl) ptAmountEl.value = '0';
   const ptMonthEl  = document.getElementById('ptMonth');     if (ptMonthEl)  ptMonthEl.value = new Date().getMonth() + 1;
+  const workStateEl = document.getElementById('workState');  if (workStateEl) workStateEl.value = '';
+  const workMonthEl = document.getElementById('workMonth');  if (workMonthEl) workMonthEl.value = new Date().getMonth() + 1;
+  updateWorkStateHint();
 
   leaveMode = 'auto'; setLeaveMode('auto');
   leaveApplicable = 'Y';
@@ -3382,6 +3535,21 @@ function getBulkField(row, aliases) {
   return null;
 }
 
+// Exact-name column lookup (no partial matching), so a short header such as
+// "State" never picks up "PT State", "LWF State" or "State Min Wage".
+function getBulkFieldExact(row, aliases) {
+  if (!row || typeof row !== 'object') return null;
+  const wanted = aliases.map(normKey).filter(Boolean);
+  for (const [origKey, origVal] of Object.entries(row)) {
+    if (!wanted.includes(normKey(origKey))) continue;
+    if (origVal === undefined || origVal === null) continue;
+    const s = String(origVal).trim();
+    if (s === '' || ['null','undefined','n/a','-','na','none'].includes(s.toLowerCase())) continue;
+    return s;
+  }
+  return null;
+}
+
 function cleanNum(v) {
   if (v === null || v === undefined) return NaN;
   if (String(v).trim().toLowerCase() === 'null') return NaN;
@@ -3614,45 +3782,75 @@ function processBulkFile() {
     const genderRaw  = getBulkField(row, ['Gender','gender','Sex','sex']);
     const bulkGender = (genderRaw && genderRaw.toString().trim().toLowerCase().includes('f')) ? 'Female' : 'Male';
 
-    const ptStateRaw  = getBulkField(row, ['PT State','PTState','Professional Tax State','pt_state','State PT','PT (State)','PT State Code']);
+    // ✅ One "State" column drives both PT and LWF. Separate "PT State" / "LWF State"
+    // columns (older files) still work and take priority for their own component.
+    const workStateRaw = getBulkFieldExact(row, ['State','Work State','Working State','Employee State','State Name','Location State']);
+    const workKey      = workStateRaw ? resolveWorkState(workStateRaw) : null;
+    const ptStateRaw  = getBulkFieldExact(row, ['PT State','PTState','Professional Tax State','pt_state','State PT','PT (State)','PT State Code']);
     const ptAmtRaw    = getBulkField(row, ['PT Amount','Professional Tax','PT (Monthly)','Prof Tax','ProfTax','pt_amt','PT','PT Manual']);
     const ptAmtManual = cleanNum(ptAmtRaw);
 
     let pt = 0, ptStateName = 'N/A', ptMode_row = 'manual';
+    let ptCode = null, ptCodeName = null;
     if (ptStateRaw) {
-      const resolvedPTCode = resolvePTStateCode(ptStateRaw);
-      if (resolvedPTCode && PT_STATES[resolvedPTCode]) {
-        pt = computePTAuto(resolvedPTCode, gross, bulkMonth, bulkGender);
-        ptStateName = PT_STATES[resolvedPTCode].name;
-        ptMode_row = 'auto';
+      ptCode = resolvePTStateCode(ptStateRaw);
+      if (!ptCode) {
+        const k = resolveWorkState(ptStateRaw);
+        if (k) { ptCode = WORK_STATES[k].pt; ptCodeName = WORK_STATES[k].name; }
       }
+    } else if (workKey) {
+      ptCode = WORK_STATES[workKey].pt;
+      ptCodeName = WORK_STATES[workKey].name;
+    }
+    if (ptCode && PT_STATES[ptCode]) {
+      // State without PT resolves to 'OTHER' -> Rs.0
+      pt = computePTAuto(ptCode, gross, bulkMonth, bulkGender);
+      ptStateName = ptCodeName || PT_STATES[ptCode].name;
+      ptMode_row = 'auto';
     } else if (!isNaN(ptAmtManual) && ptAmtManual >= 0) {
       pt = Math.max(0, ptAmtManual);
       ptStateName = 'Manual';
       ptMode_row  = 'manual';
+    } else if (ptStateRaw || workStateRaw) {
+      ptStateName = 'Unknown (' + (ptStateRaw || workStateRaw) + ')';
     }
 
-    const lwfStateRaw  = getBulkField(row, ['LWF State','LWFState','Labour Welfare Fund State','lwf_state','State LWF','LWF (State)','LWF State Code']);
+    const lwfStateRaw  = getBulkFieldExact(row, ['LWF State','LWFState','Labour Welfare Fund State','lwf_state','State LWF','LWF (State)','LWF State Code']);
     const lwfAmtRaw    = getBulkField(row, ['LWF Amount','Labour Welfare Fund','LWF (Monthly)','lwf','LWF_Amount','lwf_amt','LWF Manual']);
     const lwfAmtManual = cleanNum(lwfAmtRaw);
 
     let lwf = 0, lwfEmployer = 0, lwfStateName = 'N/A', lwfMode_row = 'manual';
+    let lwfCode = null, lwfCodeName = null;
     if (lwfStateRaw) {
-      const resolvedLWFCode = resolveLWFStateCode(lwfStateRaw);
-      if (resolvedLWFCode && LWF_STATES[resolvedLWFCode]) {
-        lwf = computeLWFAuto(resolvedLWFCode, bulkMonth, gross, true);
-        lwfEmployer = computeLWFEmployerAuto(resolvedLWFCode, bulkMonth, gross);
-        lwfStateName = LWF_STATES[resolvedLWFCode].name;
-        lwfMode_row  = 'auto';
+      lwfCode = resolveLWFStateCode(lwfStateRaw);
+      if (!lwfCode) {
+        const k = resolveWorkState(lwfStateRaw);
+        if (k) { lwfCode = WORK_STATES[k].lwf; lwfCodeName = WORK_STATES[k].name; }
       }
+    } else if (workKey) {
+      lwfCode = WORK_STATES[workKey].lwf;
+      lwfCodeName = WORK_STATES[workKey].name;
+    }
+    if (lwfCode && LWF_STATES[lwfCode]) {
+      // State without LWF resolves to 'OTHER' -> Rs.0
+      lwf = computeLWFAuto(lwfCode, bulkMonth, gross, true);
+      lwfEmployer = computeLWFEmployerAuto(lwfCode, bulkMonth, gross);
+      lwfStateName = lwfCodeName || LWF_STATES[lwfCode].name;
+      lwfMode_row  = 'auto';
     } else if (!isNaN(lwfAmtManual) && lwfAmtManual >= 0) {
       lwf = Math.max(0, lwfAmtManual);
       lwfEmployer = lwf;
       lwfStateName = 'Manual';
       lwfMode_row  = 'manual';
+    } else if (lwfStateRaw || workStateRaw) {
+      lwfStateName = 'Unknown (' + (lwfStateRaw || workStateRaw) + ')';
     }
 
     const hiRaw = getBulkField(row, ['Health Insurance','HealthInsurance','Health Ins','HI Amount','health_insurance','Health Insurance Amount','hi_amt','Medical Insurance','MedicalInsurance']);
+    // ✅ State minimum HRA (Maharashtra: 5% of Basic) from State / PT State / LWF State
+    const hraStateKey  = workKey || resolveWorkState(ptStateRaw) || resolveWorkState(lwfStateRaw);
+    const bulkHraMinPct = getStateMinHraPct(hraStateKey);
+
     const healthInsAmtBulk = (!isNaN(cleanNum(hiRaw)) && cleanNum(hiRaw) >= 0) ? cleanNum(hiRaw) : 0;
 
     const leaveAmtRaw   = getBulkField(row, ['Leave Encashment Amount','Leave Amount','Monthly Leave Amount','leave_enc_amount']);
@@ -3707,7 +3905,8 @@ function processBulkFile() {
         bulkLeaves, previousBasic,
         bulkBonusAppl, bulkBonusBase, bulkBonusPercent, exGratiaAmt,
         lwfEmployer, pliAmt,
-        bulkLeaveAppl, bulkGratuityAppl
+        bulkLeaveAppl, bulkGratuityAppl,
+        bulkHraMinPct
       );
 
       const bonusBaseLabelMap = { minwage: 'Min Wage', basic: 'Basic', gross: 'Gross' };
@@ -4227,13 +4426,13 @@ function bulkCopyClipboard() {
 // ✅ Updated template with Bonus columns (base + percent)
 function bulkDownloadTemplate() {
   const csv = [
-    'Employee Name,Employee Code,Branch,Gross Salary,Min Wage,Previous Basic,PF (Y/N),PF Mode,Voluntary PF,Voluntary PF %,Specific PF Amount,Employer PF Rate,Bonus (Y/N),Bonus Base,Bonus Percent,PT State,LWF State,Salary Month,Gender,Health Insurance,Leave (Y/N),Leave Encashment Amount,Leaves per Year,Gratuity (Y/N),Ex-Gratia,PLI',
-    'Rahul Sharma,EMP001,Mumbai-HO,30000,16868,14000,Y,standard,N,,0,12.5,Y,minwage,8.33,KA,FKL,12,Male,500,Y,,15,Y,0,0',
-    'Priya Verma,EMP002,Delhi-Branch,45000,16868,20000,Y,full_basic,N,,0,12,Y,basic,10,MH,MH,12,Male,1000,Y,500,18,Y,1000,1500',
-    'Amit Patel,EMP003,Bangalore-Site,55000,16868,,N,standard,N,,0,12.5,Y,minwage,8.33,,OTHER,12,Male,750,N,,15,Y,0,0',
-    'Neha Singh,EMP004,Chennai-Branch,60000,16868,30000,Y,standard,Y,5,0,12.5,N,,8.33,GJ,OTHER,6,Female,800,Y,,20,N,500,0',
-    'Vikram Gupta,EMP005,Hyderabad-Unit,25000,16868,12000,Y,specific_amt,N,,15000,12,Y,gross,8.33,AP,AP,12,Male,500,Y,,15,Y,0,0',
-    'Sunita Kumar,EMP006,Pune-Branch,50000,14000,22000,Y,full_basic,Y,3,0,12.5,Y,basic,20,TS,OTHER,12,Female,600,N,500,12,N,750,1000',
+    'Employee Name,Employee Code,Branch,Gross Salary,Min Wage,Previous Basic,PF (Y/N),PF Mode,Voluntary PF,Voluntary PF %,Specific PF Amount,Employer PF Rate,Bonus (Y/N),Bonus Base,Bonus Percent,State,Salary Month,Gender,Health Insurance,Leave (Y/N),Leave Encashment Amount,Leaves per Year,Gratuity (Y/N),Ex-Gratia,PLI',
+    'Rahul Sharma,EMP001,Mumbai-HO,30000,16868,14000,Y,standard,N,,0,12.5,Y,minwage,8.33,Karnataka,12,Male,500,Y,,15,Y,0,0',
+    'Priya Verma,EMP002,Delhi-Branch,45000,16868,20000,Y,full_basic,N,,0,12,Y,basic,10,Maharashtra,12,Male,1000,Y,500,18,Y,1000,1500',
+    'Amit Patel,EMP003,Bangalore-Site,55000,16868,,N,standard,N,,0,12.5,Y,minwage,8.33,Delhi,12,Male,750,N,,15,Y,0,0',
+    'Neha Singh,EMP004,Chennai-Branch,60000,16868,30000,Y,standard,Y,5,0,12.5,N,,8.33,Gujarat,6,Female,800,Y,,20,N,500,0',
+    'Vikram Gupta,EMP005,Hyderabad-Unit,25000,16868,12000,Y,specific_amt,N,,15000,12,Y,gross,8.33,Andhra Pradesh,12,Male,500,Y,,15,Y,0,0',
+    'Sunita Kumar,EMP006,Pune-Branch,50000,14000,22000,Y,full_basic,Y,3,0,12.5,Y,basic,20,Telangana,12,Female,600,N,500,12,N,750,1000',
   ].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');

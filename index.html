@@ -397,6 +397,40 @@
               <div class="field-hint">CTC impact depends on selected CTC treatment.</div>
             </div>
 
+            <!-- WORK STATE: one state + month for both PT and LWF -->
+            <div class="field-group special-field pt-field work-state-field">
+              <label>
+                Work State &amp; Salary Month
+                <span class="formula-badge">PT + LWF</span>
+              </label>
+              <div class="pt-selectors" style="margin-top: 8px;">
+                <div class="pt-select-group">
+                  <label class="pt-sub-label" for="workState">Select State</label>
+                  <select id="workState" onchange="setWorkState(this.value)" class="pt-select">
+                    <option value="">-- Select State --</option>
+                  </select>
+                </div>
+                <div class="pt-select-group">
+                  <label class="pt-sub-label" for="workMonth">Salary Month</label>
+                  <select id="workMonth" onchange="setWorkMonth(this.value)" class="pt-select">
+                    <option value="1">January</option>
+                    <option value="2">February</option>
+                    <option value="3">March</option>
+                    <option value="4">April</option>
+                    <option value="5">May</option>
+                    <option value="6">June</option>
+                    <option value="7">July</option>
+                    <option value="8">August</option>
+                    <option value="9">September</option>
+                    <option value="10">October</option>
+                    <option value="11">November</option>
+                    <option value="12" selected>December</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-hint" id="workStateHint">Select the state once - it is used for both Professional Tax and LWF.</div>
+            </div>
+
             <!-- PROFESSIONAL TAX -->
             <div class="field-group special-field pt-field">
               <label>
@@ -409,7 +443,7 @@
               </div>
               <div id="ptAutoWrapper" style="margin-top: 10px;">
                 <div class="pt-selectors">
-                  <div class="pt-select-group">
+                  <div class="pt-select-group" style="display:none;">
                     <label class="pt-sub-label">Select State</label>
                     <select id="ptState" onchange="updatePTAuto()" class="pt-select">
                       <option value="">-- Select State --</option>
@@ -436,7 +470,7 @@
                       <option value="OTHER">Other (No PT)</option>
                     </select>
                   </div>
-                  <div class="pt-select-group">
+                  <div class="pt-select-group" style="display:none;">
                     <label class="pt-sub-label">Salary Month</label>
                     <select id="ptMonth" onchange="updatePTAuto()" class="pt-select">
                       <option value="1">January</option>
@@ -463,7 +497,7 @@
                 </div>
                 <div class="pt-auto-result" id="ptAutoResult">
                   <span class="pt-result-label">Calculated PT:</span>
-                  <span class="pt-result-value" id="ptAutoValue">Select state to calculate</span>
+                  <span class="pt-result-value" id="ptAutoValue">Select Work State above</span>
                 </div>
                 <div class="field-hint" id="ptAutoHint">Select state, month &amp; gender to auto-calculate Professional Tax</div>
               </div>
@@ -488,7 +522,7 @@
               </div>
               <div id="lwfAutoWrapper" style="margin-top: 10px;">
                 <div class="lwf-selectors">
-                  <div class="lwf-select-group">
+                  <div class="lwf-select-group" style="display:none;">
                     <label class="lwf-sub-label">Select State</label>
                     <select id="lwfState" onchange="updateLWFAuto()" class="lwf-select">
                       <option value="">-- Select State --</option>
@@ -511,7 +545,7 @@
                       <option value="OTHER">Other (No LWF)</option>
                     </select>
                   </div>
-                  <div class="lwf-select-group">
+                  <div class="lwf-select-group" style="display:none;">
                     <label class="lwf-sub-label">Salary Month</label>
                     <select id="lwfMonth" onchange="updateLWFAuto()" class="lwf-select">
                       <option value="1">January</option>
@@ -531,7 +565,7 @@
                 </div>
                 <div class="lwf-auto-result" id="lwfAutoResult">
                   <span class="lwf-result-label">Calculated LWF:</span>
-                  <span class="lwf-result-value" id="lwfAutoValue">Select state to calculate</span>
+                  <span class="lwf-result-value" id="lwfAutoValue">Select Work State above</span>
                 </div>
                 <div class="field-hint" id="lwfAutoHint">Select state and month to auto-calculate LWF</div>
               </div>
@@ -849,6 +883,8 @@
                 <span class="col-tag optional">PF (Y/N)</span>
                 <span class="col-tag optional">Bonus (Y/N)</span>
                 <span class="col-tag optional">Bonus Base</span>
+                <span class="col-tag optional">State (PT + LWF)</span>
+                <span class="col-tag optional">Salary Month</span>
                 <span class="col-tag optional">PT Amount</span>
                 <span class="col-tag optional">LWF Amount</span>
                 <span class="col-tag optional">Health Insurance</span>
@@ -989,6 +1025,6 @@
   <!-- TOAST NOTIFICATIONS -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="script.js?v=20261211b" defer></script>
+  <script src="script.js?v=20261221" defer></script>
 </body>
 </html>
